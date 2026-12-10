@@ -318,9 +318,6 @@ const termPathEl = document.getElementById("term-path") || document.querySelecto
 let currentDir = "";
 let commandHistory = [];
 let historyIndex = -1;
-let historyDraft = "";
-let previousDir = "";
-const shellEnvironment = {};
 let outputLogs = ["[FluixIDE] Workspace initialized."];
 let livePreviewUrl = null;
 
@@ -392,35 +389,6 @@ function parseArgs(str) {
   }
   if (current) tokens.push(current);
   return tokens;
-}
-
-function getCompletionCandidates(fragment) {
-  const slashIndex = fragment.lastIndexOf("/");
-  const partialDir = slashIndex === -1 ? "" : fragment.slice(0, slashIndex + 1);
-  const partialName = slashIndex === -1 ? fragment : fragment.slice(slashIndex + 1);
-  const dirPath = partialDir ? resolvePath(partialDir) : currentDir;
-  const prefix = dirPath ? `${dirPath}/` : "";
-  const candidates = new Map();
-
-  Object.keys(workspaceFiles).forEach((fullPath) => {
-    if (!fullPath.startsWith(prefix)) return;
-    const rest = fullPath.slice(prefix.length);
-    if (!rest) return;
-    const slash = rest.indexOf("/");
-    const name = slash === -1 ? rest : `${rest.slice(0, slash)}/`;
-    if (name.startsWith(partialName)) candidates.set(partialDir + name, slash !== -1);
-  });
-
-  return Array.from(candidates.entries()).map(([value, isDir]) => ({ value, isDir }));
-}
-
-function commonPrefix(values) {
-  if (!values.length) return "";
-  let prefix = values[0];
-  for (const value of values.slice(1)) {
-    while (!value.startsWith(prefix)) prefix = prefix.slice(0, -1);
-  }
-  return prefix;
 }
 
 function buildLivePreview(entryHtml = "index.html") {
@@ -521,9 +489,8 @@ async function runTerminalCommand(rawLine) {
   switch (cmd) {
     case "help":
       appendTerm("File & Dir:   ls [-la], pwd, cd <dir>, mkdir <dir>, touch <file>, cat <file>, rm <file>, mv <src> <dst>, cp <src> <dst>", "info");
-      appendTerm("Search/Text:  echo <text> [> file], grep <word> [file], wc <file>, head/tail <file>, open <file>", "info");
+      appendTerm("Search/Text:  echo <text> [> file], grep <word> [file], wc <file>, open <file>", "info");
       appendTerm("Run & Build:  node <file.js>, run [file.js], preview [file.html]", "info");
-      appendTerm("Shell:        history, env, export KEY=VALUE, rmdir <dir>, tree [dir], exit", "info");
       appendTerm("Cloud & Git:  sync, load <CODE>, git <status|add|commit|push|log>, ai <prompt>, clear, whoami, date", "info");
       break;
 
@@ -587,16 +554,8 @@ async function runTerminalCommand(rawLine) {
 
     case "cd": {
       const target = args[1] || "";
-      if (target === "-") {
-        if (!previousDir) return appendTerm("bash: cd: OLDPWD not set", "error");
-        args[1] = previousDir;
-      }
-      if (target === "~") args[1] = "";
-      const requested = args[1] || "";
-      const oldDir = currentDir;
-      const nextDir = resolvePath(requested);
+      const nextDir = resolvePath(target);
       if (!nextDir) {
-        previousDir = oldDir;
         currentDir = "";
         updatePromptPath();
         break;
@@ -605,7 +564,6 @@ async function runTerminalCommand(rawLine) {
       if (!hasDir) {
         appendTerm(`bash: cd: ${args[1]}: No such directory`, "error");
       } else {
-        previousDir = oldDir;
         currentDir = nextDir;
         updatePromptPath();
       }
@@ -617,30 +575,6 @@ async function runTerminalCommand(rawLine) {
       const dirPath = resolvePath(args[1]);
       workspaceFiles[`${dirPath}/.keep`] = "";
       appendTerm(`Created directory ${dirPath}/`, "muted");
-      break;
-    }
-
-    case "rmdir": {
-      if (!args[1]) return appendTerm("rmdir: missing operand", "error");
-      const dirPath = resolvePath(args[1]);
-      const prefix = dirPath ? `${dirPath}/` : "";
-      const matching = prefix ? Object.keys(workspaceFiles).filter((f) => f.startsWith(prefix)) : [];
-      if (!matching.length) return appendTerm(`rmdir: failed to remove '${args[1]}': No such directory`, "error");
-      if (matching.some((f) => f !== `${dirPath}/.keep`)) {
-        return appendTerm(`rmdir: failed to remove '${args[1]}': Directory not empty`, "error");
-      }
-      delete workspaceFiles[`${dirPath}/.keep`];
-      appendTerm(`Removed directory ${dirPath}/`, "muted");
-      break;
-    }
-
-    case "tree": {
-      const dirPath = args[1] ? resolvePath(args[1]) : currentDir;
-      const prefix = dirPath ? `${dirPath}/` : "";
-      const matches = getVisibleFiles().filter((f) => f.startsWith(prefix));
-      if (!matches.length) return appendTerm(dirPath ? `tree: '${args[1]}': No such directory` : "", "muted");
-      appendTerm(dirPath || ".");
-      matches.forEach((file) => appendTerm(`└── ${file.slice(prefix.length)}`));
       break;
     }
 
@@ -673,17 +607,6 @@ async function runTerminalCommand(rawLine) {
       }
       if (editor && activeFile === filePath) workspaceFiles[filePath] = editor.getValue();
       appendTerm(workspaceFiles[filePath] || "(empty file)");
-      break;
-    }
-
-    case "head":
-    case "tail": {
-      if (!args[1]) return appendTerm(`${cmd}: missing file operand`, "error");
-      const filePath = resolvePath(args[1]);
-      if (workspaceFiles[filePath] === undefined) return appendTerm(`${cmd}: ${args[1]}: No such file`, "error");
-      if (editor && activeFile === filePath) workspaceFiles[filePath] = editor.getValue();
-      const lines = workspaceFiles[filePath].split("\n");
-      appendTerm((cmd === "head" ? lines.slice(0, 10) : lines.slice(-10)).join("\n"));
       break;
     }
 
@@ -773,35 +696,6 @@ async function runTerminalCommand(rawLine) {
       appendTerm(args.slice(1).join(" "));
       break;
 
-    case "history":
-      commandHistory.forEach((line, index) => appendTerm(`${String(index + 1).padStart(5)}  ${line}`));
-      break;
-
-    case "env":
-      appendTerm(`PWD=${promptPrefix}`);
-      appendTerm(`FLUIX_SYNC_CODE=${currentSyncCode}`);
-      Object.entries(shellEnvironment).forEach(([key, value]) => appendTerm(`${key}=${value}`));
-      break;
-
-    case "export": {
-      if (!args[1]) {
-        appendTerm(Object.entries(shellEnvironment).map(([key, value]) => `declare -x ${key}="${value}"`).join("\n"));
-        break;
-      }
-      const assignment = args[1];
-      const separator = assignment.indexOf("=");
-      if (separator === -1) {
-        appendTerm(`export: '${assignment}' is not a valid variable assignment`, "error");
-        break;
-      }
-      shellEnvironment[assignment.slice(0, separator)] = assignment.slice(separator + 1).replace(/^["']|["']$/g, "");
-      break;
-    }
-
-    case "exit":
-      document.getElementById("bottom-panel").classList.add("hidden");
-      break;
-
     case "node":
     case "run": {
       const target = args[1] ? resolvePath(args[1]) : activeFile;
@@ -879,14 +773,21 @@ async function runTerminalCommand(rawLine) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            prompt,
+            prompt: `${prompt}\n\n(Return the complete updated file inside a markdown code block.)`,
             filename: activeFile,
             code: editor ? editor.getValue() : workspaceFiles[activeFile],
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "AI request failed");
-        appendTerm(data.reply, "info");
+        const match = data.reply.match(/```([a-zA-Z0-9_.-]*)\n([\s\S]*?)```/);
+        if (match) {
+          const targetFile = resolveTargetFileForBlock(match[1]);
+          applyCodeToEditor(targetFile, match[2].replace(/\n$/, ""));
+          appendTerm(`✔ Applied AI code to ${targetFile}`, "success");
+        } else {
+          appendTerm(data.reply, "info");
+        }
       } catch (err) {
         appendTerm(`AI Error: ${err.message}`, "error");
       }
@@ -909,12 +810,9 @@ termInput.addEventListener("keydown", async (e) => {
     if (!line) return;
     commandHistory.push(line);
     historyIndex = commandHistory.length;
-    historyDraft = "";
     await runTerminalCommand(line);
   } else if (e.key === "ArrowUp") {
     e.preventDefault();
-    if (historyIndex < 0 || historyIndex === commandHistory.length) historyDraft = termInput.value;
-    if (historyIndex < 0) historyIndex = commandHistory.length;
     if (historyIndex > 0) {
       historyIndex--;
       termInput.value = commandHistory[historyIndex];
@@ -926,28 +824,19 @@ termInput.addEventListener("keydown", async (e) => {
       termInput.value = commandHistory[historyIndex];
     } else {
       historyIndex = commandHistory.length;
-      termInput.value = historyDraft;
+      termInput.value = "";
     }
   } else if (e.key === "Tab") {
     e.preventDefault();
     const val = termInput.value;
     const parts = val.split(/\s+/);
     const last = parts[parts.length - 1];
-    const commands = ["help", "ls", "cd", "pwd", "mkdir", "rmdir", "touch", "cat", "head", "tail", "rm", "mv", "cp", "grep", "wc", "open", "node", "run", "preview", "sync", "load", "git", "ai", "clear", "history", "env", "export", "tree", "exit"];
-    const candidates = parts.length === 1
-      ? [...commands, ...getVisibleFiles()].filter((item) => item.startsWith(last)).map((value) => ({ value, isDir: false }))
-      : getCompletionCandidates(last);
-    if (candidates.length === 1) {
-      parts[parts.length - 1] = candidates[0].value;
+    const commands = ["help", "ls", "cd", "pwd", "mkdir", "touch", "cat", "rm", "mv", "cp", "grep", "wc", "open", "node", "run", "preview", "sync", "load", "git", "ai", "clear"];
+    const pool = parts.length === 1 ? [...commands, ...getVisibleFiles()] : getVisibleFiles();
+    const match = pool.find((item) => item.startsWith(last));
+    if (match) {
+      parts[parts.length - 1] = match;
       termInput.value = parts.join(" ");
-    } else if (candidates.length > 1) {
-      const completion = commonPrefix(candidates.map((item) => item.value));
-      if (completion && completion.length > last.length) {
-        parts[parts.length - 1] = completion;
-        termInput.value = parts.join(" ");
-      } else {
-        appendTerm(candidates.map((item) => item.value).join("  "), "muted");
-      }
     }
   } else if (e.ctrlKey && e.key.toLowerCase() === "l") {
     e.preventDefault();
@@ -956,36 +845,6 @@ termInput.addEventListener("keydown", async (e) => {
     e.preventDefault();
     appendTerm(`$ ${termInput.value}^C`, "muted");
     termInput.value = "";
-  } else if (e.ctrlKey && e.key.toLowerCase() === "d") {
-    e.preventDefault();
-    if (!termInput.value) document.getElementById("bottom-panel").classList.add("hidden");
-  } else if (e.ctrlKey && e.key.toLowerCase() === "a") {
-    e.preventDefault();
-    termInput.setSelectionRange(0, 0);
-  } else if (e.ctrlKey && e.key.toLowerCase() === "e") {
-    e.preventDefault();
-    termInput.setSelectionRange(termInput.value.length, termInput.value.length);
-  } else if (e.ctrlKey && e.key.toLowerCase() === "u") {
-    e.preventDefault();
-    termInput.value = "";
-  } else if (e.ctrlKey && e.key.toLowerCase() === "k") {
-    e.preventDefault();
-    const cursor = termInput.selectionStart ?? termInput.value.length;
-    termInput.value = termInput.value.slice(0, cursor);
-  } else if (e.ctrlKey && e.key.toLowerCase() === "w") {
-    e.preventDefault();
-    const cursor = termInput.selectionStart ?? termInput.value.length;
-    const before = termInput.value.slice(0, cursor);
-    const after = termInput.value.slice(cursor);
-    const erased = before.replace(/\s*\S+\s*$/, "");
-    termInput.value = erased + after;
-    termInput.setSelectionRange(erased.length, erased.length);
-  } else if (e.ctrlKey && e.key.toLowerCase() === "r") {
-    e.preventDefault();
-    const fragment = termInput.value;
-    const match = [...commandHistory].reverse().find((line) => line.includes(fragment));
-    if (match) termInput.value = match;
-    else appendTerm(`reverse-i-search: no match for '${fragment}'`, "muted");
   }
 });
 
@@ -1056,8 +915,136 @@ document.getElementById("modal-load-btn").onclick = () => {
   window.location.href = `ide.html?code=${encodeURIComponent(code)}`;
 };
 
+// =========================================
+// SMART AI CHAT PANEL (Auto-Writes to Editor)
+// =========================================
 const aiMessages = document.getElementById("ai-messages");
 const aiPrompt = document.getElementById("ai-prompt");
+
+function applyCodeToEditor(targetFile, newCode) {
+  const isNewFile = !Object.prototype.hasOwnProperty.call(workspaceFiles, targetFile);
+  workspaceFiles[targetFile] = newCode;
+  dirtyFiles.add(targetFile);
+
+  if (isNewFile) {
+    renderExplorerAndTabs(true);
+  } else {
+    renderSCM();
+  }
+
+  if (activeFile !== targetFile) {
+    openFile(targetFile, true);
+  } else if (editor) {
+    editor.setValue(newCode);
+  }
+}
+
+function resolveTargetFileForBlock(langTag) {
+  const tag = (langTag || "").trim().toLowerCase();
+  const visible = getVisibleFiles();
+
+  if (tag && Object.prototype.hasOwnProperty.call(workspaceFiles, tag)) return tag;
+
+  const activeExt = activeFile.split(".").pop().toLowerCase();
+  const extByLang = {
+    html: ["html", "htm"],
+    css: ["css"],
+    js: ["js", "mjs"],
+    javascript: ["js", "mjs"],
+    ts: ["ts"],
+    typescript: ["ts"],
+    json: ["json"],
+    py: ["py"],
+    python: ["py"],
+    md: ["md"],
+    markdown: ["md"],
+  };
+
+  const matchingExts = extByLang[tag];
+  if (matchingExts) {
+    if (matchingExts.includes(activeExt)) return activeFile;
+    const matchedFile = visible.find((f) => matchingExts.includes(f.split(".").pop().toLowerCase()));
+    if (matchedFile) return matchedFile;
+  }
+
+  return activeFile;
+}
+
+function renderAIResponse(bubble, replyText) {
+  const codeBlockRegex = /```([a-zA-Z0-9_.-]*)\n([\s\S]*?)```/g;
+  const blocks = [];
+  let match;
+  while ((match = codeBlockRegex.exec(replyText)) !== null) {
+    blocks.push({ lang: match[1], code: match[2].replace(/\n$/, "") });
+  }
+
+  if (blocks.length === 0) {
+    bubble.textContent = replyText;
+    return;
+  }
+
+  bubble.innerHTML = "";
+  const explanation = replyText.replace(codeBlockRegex, "").trim();
+  if (explanation) {
+    const textEl = document.createElement("div");
+    textEl.className = "ai-reply-text";
+    textEl.textContent = explanation;
+    bubble.appendChild(textEl);
+  }
+
+  const appliedTargets = new Set();
+  blocks.forEach((block) => {
+    const targetFile = resolveTargetFileForBlock(block.lang);
+    const previousCode = workspaceFiles[targetFile] ?? "";
+    const autoApplied = !appliedTargets.has(targetFile);
+
+    if (autoApplied) {
+      appliedTargets.add(targetFile);
+      applyCodeToEditor(targetFile, block.code);
+    }
+
+    const card = document.createElement("div");
+    card.className = "ai-code-card";
+
+    const header = document.createElement("div");
+    header.className = "ai-code-header";
+
+    const label = document.createElement("span");
+    label.textContent = autoApplied ? `✔ Written to ${targetFile}` : targetFile;
+
+    const actions = document.createElement("div");
+    actions.className = "ai-code-actions";
+
+    const applyBtn = document.createElement("button");
+    applyBtn.className = "ai-mini-btn";
+    applyBtn.textContent = "Apply";
+    applyBtn.onclick = () => {
+      applyCodeToEditor(targetFile, block.code);
+      label.textContent = `✔ Written to ${targetFile}`;
+    };
+
+    const undoBtn = document.createElement("button");
+    undoBtn.className = "ai-mini-btn";
+    undoBtn.textContent = "Undo";
+    undoBtn.onclick = () => {
+      applyCodeToEditor(targetFile, previousCode);
+      label.textContent = `Reverted ${targetFile}`;
+    };
+
+    actions.appendChild(applyBtn);
+    actions.appendChild(undoBtn);
+    header.appendChild(label);
+    header.appendChild(actions);
+
+    const pre = document.createElement("pre");
+    pre.className = "ai-code-preview";
+    pre.textContent = block.code;
+
+    card.appendChild(header);
+    card.appendChild(pre);
+    bubble.appendChild(card);
+  });
+}
 
 function addChatBubble(text, role) {
   const welcome = aiMessages.querySelector(".ai-welcome");
@@ -1084,7 +1071,7 @@ async function handleAISend() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        prompt: promptText,
+        prompt: `${promptText}\n\n(When writing or editing code, return the complete updated file inside a markdown code block so it can be applied directly to the editor.)`,
         filename: activeFile,
         code: currentCode,
       }),
@@ -1092,7 +1079,7 @@ async function handleAISend() {
 
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Request failed");
-    thinkingBubble.textContent = data.reply;
+    renderAIResponse(thinkingBubble, data.reply);
   } catch (err) {
     thinkingBubble.textContent = `Error: ${err.message}`;
   }

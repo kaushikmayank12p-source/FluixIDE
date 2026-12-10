@@ -50,7 +50,6 @@ body {
   transition: background 0.2s ease, color 0.2s ease;
 }
 
-/* Landing Page */
 .landing-body {
   min-height: 100vh;
   position: relative;
@@ -241,7 +240,6 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
-/* IDE Codespaces Layout */
 .ide-body {
   height: 100vh;
   display: flex;
@@ -446,7 +444,6 @@ body {
   gap: 6px;
 }
 
-/* Source Control (Commit) Sidebar */
 .scm-box {
   padding: 8px 12px 12px;
   display: flex;
@@ -511,7 +508,6 @@ body {
   font-family: "Cascadia Code", Consolas, monospace;
 }
 
-/* Editor & Bottom Panel */
 .editor-and-panel {
   flex: 1;
   display: flex;
@@ -603,7 +599,6 @@ body {
   font-size: 12.5px;
   overflow-y: auto;
   cursor: text;
-  min-height: 0;
 }
 
 .term-muted {
@@ -637,15 +632,13 @@ body {
 .terminal-input-line {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   margin-top: 4px;
-  min-width: 0;
 }
 
 .term-prompt {
   color: var(--term-green);
   white-space: nowrap;
-  flex-shrink: 0;
 }
 
 .term-path {
@@ -654,15 +647,12 @@ body {
 
 #terminal-input {
   flex: 1;
-  min-width: 0;
   background: transparent;
   border: none;
   outline: none;
   color: var(--text-primary);
   font-family: inherit;
   font-size: inherit;
-  caret-color: var(--text-primary);
-  caret-shape: block;
 }
 
 .aux-panel-view {
@@ -684,7 +674,6 @@ body {
   background: var(--bg-surface);
 }
 
-/* AI Chat Sidebar */
 .ai-sidebar {
   width: 300px;
   background: var(--bg-panel);
@@ -741,6 +730,61 @@ body {
   max-width: 95%;
 }
 
+.ai-reply-text {
+  margin-bottom: 8px;
+}
+
+.ai-code-card {
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.ai-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 11px;
+  color: var(--term-green);
+}
+
+.ai-code-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.ai-mini-btn {
+  padding: 2px 7px;
+  font-size: 10.5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.ai-mini-btn:hover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+
+.ai-code-preview {
+  padding: 8px;
+  margin: 0;
+  max-height: 140px;
+  overflow: auto;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
 .ai-input-area {
   padding: 10px;
   border-top: 1px solid var(--border-color);
@@ -784,7 +828,6 @@ body {
   color: var(--btn-primary-fg);
 }
 
-/* Status Bar & Modal */
 .ide-statusbar {
   height: 24px;
   background: var(--bg-surface);
