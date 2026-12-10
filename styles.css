@@ -603,6 +603,7 @@ body {
   font-size: 12.5px;
   overflow-y: auto;
   cursor: text;
+  min-height: 0;
 }
 
 .term-muted {
@@ -636,13 +637,15 @@ body {
 .terminal-input-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   margin-top: 4px;
+  min-width: 0;
 }
 
 .term-prompt {
   color: var(--term-green);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .term-path {
@@ -651,12 +654,15 @@ body {
 
 #terminal-input {
   flex: 1;
+  min-width: 0;
   background: transparent;
   border: none;
   outline: none;
   color: var(--text-primary);
   font-family: inherit;
   font-size: inherit;
+  caret-color: var(--text-primary);
+  caret-shape: block;
 }
 
 .aux-panel-view {
