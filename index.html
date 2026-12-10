@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluixIDE — Cloud Codespaces & AI Workspace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="landing-body">
+
+  <div id="custom-bg-slot" class="liquid-bg-wrap">
+    <canvas id="liquid-canvas"></canvas>
+  </div>
+
+  <nav class="landing-nav">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>FluixIDE</span>
+    </div>
+
+    <div class="nav-actions">
+      <div id="theme-toggle-slot"></div>
+    </div>
+  </nav>
+
+  <main class="hero-section">
+    <div class="hero-glass-panel">
+      <div class="hero-badge">FluixIDE • Cloud Codespaces &amp; Smart AI</div>
+      <h1>Code anywhere.<br />Sync with a single code.</h1>
+      <p class="hero-sub">
+        Launch a full browser-based IDE with an integrated AI Agent and instant
+        project access across every device using your unique workspace code.
+      </p>
+
+      <div id="custom-buttons-slot" class="hero-actions">
+        <a href="ide.html" class="btn-primary">Launch FluixIDE</a>
+      </div>
+
+      <div class="sync-box">
+        <input
+          type="text"
+          id="sync-code-input"
+          placeholder="Enter Sync Code (e.g. FLUIX-4821)"
+          autocomplete="off"
+        />
+        <button id="join-code-btn" class="btn-secondary">Open Project</button>
+      </div>
+    </div>
+
+    <section class="feature-grid">
+      <div class="feature-card">
+        <h3>Codespaces Layout</h3>
+        <p>Full Explorer, Monaco code editor, integrated terminal, and status bar.</p>
+      </div>
+      <div class="feature-card">
+        <h3>Smart AI Agent</h3>
+        <p>Built-in chat panel on the right to generate, explain, and debug code.</p>
+      </div>
+      <div class="feature-card">
+        <h3>Universal Sync Code</h3>
+        <p>Save your workspace to the cloud and pull it up on any phone, tablet, or PC.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="cloud.js"></script>
+  <script src="liquid-toggle.js"></script>
+  <script>
+    const savedTheme = localStorage.getItem("fluix_theme") || "dark";
+    document.documentElement.setAttribute("data-theme", savedTheme);
+
+    const landingToggle = mountLiquidToggle(document.getElementById("theme-toggle-slot"), {
+      checked: savedTheme === "dark",
+      tone: savedTheme,
+      size: 32,
+      sound: true,
+      icons: { off: NimbusToggleIcons.sun, on: NimbusToggleIcons.moon },
+      onCheckedChange: (isDark) => {
+        const next = isDark ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", next);
+        localStorage.setItem("fluix_theme", next);
+        landingToggle.setTone(next);
+        if (window.__updateLiquidTexture) window.__updateLiquidTexture(next);
+      },
+    });
+
+    document.getElementById("join-code-btn").addEventListener("click", () => {
+      const code = document.getElementById("sync-code-input").value.trim().toUpperCase();
+      if (!code) return alert("Please enter a valid Sync Code.");
+      window.location.href = `ide.html?code=${encodeURIComponent(code)}`;
+    });
+  </script>
+
+  <script type="module">
+    import LiquidBackground from "https://cdn.jsdelivr.net/npm/threejs-components@0.0.22/build/backgrounds/liquid1.min.js";
+
+    function createFluixTexture(theme) {
+      const texCanvas = document.createElement("canvas");
+      texCanvas.width = 1600;
+      texCanvas.height = 900;
+      const ctx = texCanvas.getContext("2d");
+
+      const grad = ctx.createLinearGradient(0, 0, texCanvas.width, texCanvas.height);
+      if (theme === "light") {
+        grad.addColorStop(0, "#e8f2ff");
+        grad.addColorStop(0.5, "#cfe4ff");
+        grad.addColorStop(1, "#dbeafe");
+      } else {
+        grad.addColorStop(0, "#050914");
+        grad.addColorStop(0.5, "#0b1528");
+        grad.addColorStop(1, "#07101f");
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, texCanvas.width, texCanvas.height);
+
+      const radial = ctx.createRadialGradient(800, 450, 60, 800, 450, 560);
+      radial.addColorStop(0, theme === "light" ? "rgba(9, 105, 218, 0.22)" : "rgba(56, 189, 248, 0.22)");
+      radial.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = radial;
+      ctx.fillRect(0, 0, texCanvas.width, texCanvas.height);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = '800 176px "Montserrat", sans-serif';
+      ctx.fillStyle = theme === "light" ? "rgba(15, 23, 42, 0.14)" : "rgba(226, 240, 255, 0.14)";
+      ctx.fillText("FluixIDE", texCanvas.width / 2, texCanvas.height / 2);
+
+      return texCanvas.toDataURL("image/png");
+    }
+
+    const canvas = document.getElementById("liquid-canvas");
+    if (canvas) {
+      const app = LiquidBackground(canvas);
+      const currentTheme = document.documentElement.getAttribute("data-theme") || "dark";
+      app.loadImage(createFluixTexture(currentTheme));
+      app.liquidPlane.material.metalness = 0.75;
+      app.liquidPlane.material.roughness = 0.25;
+      app.liquidPlane.uniforms.displacementScale.value = 5;
+      app.setRain(false);
+      window.__liquidApp = app;
+
+      window.__updateLiquidTexture = (theme) => {
+        app.loadImage(createFluixTexture(theme));
+      };
+
+      window.addEventListener("beforeunload", () => {
+        if (window.__liquidApp && window.__liquidApp.dispose) {
+          window.__liquidApp.dispose();
+        }
+      });
+    }
+  </script>
+</body>
+</html>

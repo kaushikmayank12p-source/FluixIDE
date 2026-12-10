@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluixIDE [Codespaces]</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vscode/codicons@0.0.35/dist/codicon.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="ide-body">
+
+  <header class="ide-titlebar">
+    <div class="titlebar-left">
+      <a href="index.html" class="ide-logo" title="Back to Landing Page">
+        <i class="codicon codicon-code"></i>
+      </a>
+      <i class="codicon codicon-arrow-left nav-icon"></i>
+      <i class="codicon codicon-arrow-right nav-icon"></i>
+    </div>
+
+    <div class="titlebar-center">
+      <div class="command-bar">
+        <i class="codicon codicon-search"></i>
+        <span id="workspace-title">FluixIDE [Codespaces: cloud-workspace]</span>
+      </div>
+    </div>
+
+    <div class="titlebar-right">
+      <button id="cloud-sync-btn" class="sync-pill" title="Save & Get Special Sync Code">
+        <i class="codicon codicon-cloud-upload"></i>
+        <span id="sync-code-display">Sync Code</span>
+      </button>
+
+      <div id="theme-toggle-slot"></div>
+
+      <button class="icon-btn" id="toggle-sidebar-btn" title="Toggle Primary Side Bar">
+        <i class="codicon codicon-layout-sidebar-left"></i>
+      </button>
+      <button class="icon-btn" id="toggle-panel-btn" title="Toggle Bottom Panel">
+        <i class="codicon codicon-layout-panel"></i>
+      </button>
+      <button class="icon-btn" id="toggle-ai-btn" title="Toggle AI Chat">
+        <i class="codicon codicon-layout-sidebar-right"></i>
+      </button>
+    </div>
+  </header>
+
+  <div class="ide-main">
+    <aside class="activity-bar">
+      <div class="activity-top">
+        <button class="activity-btn active" title="Explorer"><i class="codicon codicon-files"></i></button>
+        <button class="activity-btn" title="Search"><i class="codicon codicon-search"></i></button>
+        <button class="activity-btn" title="Source Control"><i class="codicon codicon-source-control"></i></button>
+        <button class="activity-btn" title="Run and Debug"><i class="codicon codicon-debug-alt"></i></button>
+        <button class="activity-btn" title="Extensions"><i class="codicon codicon-extensions"></i></button>
+      </div>
+      <div class="activity-bottom">
+        <button class="activity-btn" id="open-cloud-modal-btn" title="Cloud Sync Settings"><i class="codicon codicon-cloud"></i></button>
+        <button class="activity-btn" title="Accounts"><i class="codicon codicon-account"></i></button>
+        <button class="activity-btn" title="Settings"><i class="codicon codicon-settings-gear"></i></button>
+      </div>
+    </aside>
+
+    <aside class="explorer-sidebar" id="explorer-sidebar">
+      <div class="sidebar-header">
+        <span>EXPLORER</span>
+        <div class="sidebar-actions">
+          <button id="new-file-btn" class="icon-btn" title="New File">
+            <i class="codicon codicon-new-file"></i>
+          </button>
+          <button id="delete-file-btn" class="icon-btn" title="Delete Active File">
+            <i class="codicon codicon-trash"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="explorer-tree">
+        <div class="tree-folder-header">
+          <i class="codicon codicon-chevron-down"></i>
+          <span>FLUIXIDE [CODESPACES]</span>
+        </div>
+        <ul id="file-list" class="file-list"></ul>
+      </div>
+
+      <div class="explorer-footer">
+        <div class="accordion-row"><i class="codicon codicon-chevron-right"></i> Outline</div>
+        <div class="accordion-row"><i class="codicon codicon-chevron-right"></i> Timeline</div>
+      </div>
+    </aside>
+
+    <section class="editor-and-panel">
+      <div class="editor-tabs-bar">
+        <div id="liquid-file-navbar"></div>
+      </div>
+
+      <div class="editor-container" id="editor-container"></div>
+
+      <div class="bottom-panel" id="bottom-panel">
+        <div class="panel-header">
+          <div class="panel-tabs">
+            <button class="panel-tab" data-tab="problems">Problems</button>
+            <button class="panel-tab" data-tab="output">Output</button>
+            <button class="panel-tab" data-tab="debug">Debug Console</button>
+            <button class="panel-tab active" data-tab="terminal">Terminal</button>
+            <button class="panel-tab" data-tab="ports">Ports</button>
+          </div>
+          <div class="panel-actions">
+            <span class="shell-badge"><i class="codicon codicon-terminal"></i> bash</span>
+            <button class="icon-btn" id="clear-terminal-btn" title="Clear Terminal"><i class="codicon codicon-trash"></i></button>
+            <button class="icon-btn" id="close-panel-btn" title="Close Panel"><i class="codicon codicon-close"></i></button>
+          </div>
+        </div>
+
+        <div class="terminal-body" id="terminal-body">
+          <div id="terminal-output">
+            <div class="term-muted">FluixIDE Cloud Container Ready. Type <b>help</b> for commands.</div>
+          </div>
+          <div class="terminal-input-line">
+            <span class="term-prompt">@user <span class="term-path">➜ /workspaces/FluixIDE (main) $</span></span>
+            <input type="text" id="terminal-input" autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="ai-sidebar" id="ai-sidebar">
+      <div class="sidebar-header">
+        <span>CHAT</span>
+        <div class="sidebar-actions">
+          <button id="clear-chat-btn" class="icon-btn" title="New Chat"><i class="codicon codicon-add"></i></button>
+          <button id="close-ai-btn" class="icon-btn" title="Close Chat"><i class="codicon codicon-close"></i></button>
+        </div>
+      </div>
+
+      <div class="ai-messages" id="ai-messages">
+        <div class="ai-welcome">
+          <i class="codicon codicon-sparkle ai-hero-icon"></i>
+          <h3>Build with Agent</h3>
+          <p>Ask Fluix AI to write code, fix bugs, or explain your current file.</p>
+        </div>
+      </div>
+
+      <div class="ai-input-area">
+        <textarea id="ai-prompt" rows="2" placeholder="Chat with Fluix AI..."></textarea>
+        <div class="ai-input-footer">
+          <span class="ai-model-tag">Smart AI • Ready</span>
+          <button id="ai-send-btn" class="icon-btn send-btn" title="Send">
+            <i class="codicon codicon-arrow-up"></i>
+          </button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="ide-statusbar">
+    <div class="status-left">
+      <span class="status-remote"><i class="codicon codicon-remote"></i> Codespaces: FluixIDE</span>
+      <span class="status-item"><i class="codicon codicon-source-control"></i> main</span>
+      <span class="status-item"><i class="codicon codicon-error"></i> 0 <i class="codicon codicon-warning"></i> 0</span>
+    </div>
+    <div class="status-right">
+      <span class="status-item" id="cloud-status-text"><i class="codicon codicon-cloud"></i> Local Ready</span>
+      <span class="status-item">UTF-8</span>
+      <span class="status-item" id="active-lang-status">HTML</span>
+      <span class="status-item"><i class="codicon codicon-bell"></i></span>
+    </div>
+  </footer>
+
+  <div class="modal-overlay hidden" id="cloud-modal">
+    <div class="modal-card">
+      <h3>Cloud Sync &amp; Cross-Device Access</h3>
+      <p>Use this special code to open your exact project on any device:</p>
+      <div class="code-display-box">
+        <strong id="modal-sync-code">FLUIX-XXXX</strong>
+        <button id="copy-code-btn" class="btn-secondary">Copy</button>
+      </div>
+      <div class="modal-divider">OR LOAD ANOTHER PROJECT</div>
+      <div class="modal-load-row">
+        <input type="text" id="modal-load-input" placeholder="Enter Sync Code..." />
+        <button id="modal-load-btn" class="btn-primary">Load</button>
+      </div>
+      <button id="close-modal-btn" class="modal-close-link">Close</button>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.58.0/min/vs/loader.min.js"></script>
+  <script src="cloud.js"></script>
+  <script src="liquid-toggle.js"></script>
+  <script src="liquid-navbar.js"></script>
+  <script src="ide.js"></script>
+</body>
+</html>
