@@ -48,11 +48,12 @@
   <div class="ide-main">
     <aside class="activity-bar">
       <div class="activity-top">
-        <button class="activity-btn active" title="Explorer"><i class="codicon codicon-files"></i></button>
-        <button class="activity-btn" title="Search"><i class="codicon codicon-search"></i></button>
-        <button class="activity-btn" title="Source Control"><i class="codicon codicon-source-control"></i></button>
-        <button class="activity-btn" title="Run and Debug"><i class="codicon codicon-debug-alt"></i></button>
-        <button class="activity-btn" title="Extensions"><i class="codicon codicon-extensions"></i></button>
+        <button class="activity-btn active" id="nav-explorer-btn" title="Explorer">
+          <i class="codicon codicon-files"></i>
+        </button>
+        <button class="activity-btn" id="nav-scm-btn" title="Source Control (Commit)">
+          <i class="codicon codicon-source-control"></i>
+        </button>
       </div>
       <div class="activity-bottom">
         <button class="activity-btn" id="open-cloud-modal-btn" title="Cloud Sync Settings"><i class="codicon codicon-cloud"></i></button>
@@ -88,6 +89,45 @@
       </div>
     </aside>
 
+    <aside class="explorer-sidebar hidden" id="scm-sidebar">
+      <div class="sidebar-header">
+        <span>SOURCE CONTROL</span>
+        <div class="sidebar-actions">
+          <button id="scm-refresh-btn" class="icon-btn" title="Refresh Changes">
+            <i class="codicon codicon-refresh"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="scm-box">
+        <input
+          type="text"
+          id="scm-commit-input"
+          class="scm-input"
+          placeholder="Message (Ctrl+Enter to commit)"
+          autocomplete="off"
+        />
+        <button id="scm-commit-btn" class="btn-primary scm-commit-btn">
+          <i class="codicon codicon-check"></i> Commit &amp; Sync
+        </button>
+      </div>
+
+      <div class="explorer-tree">
+        <div class="tree-folder-header">
+          <i class="codicon codicon-chevron-down"></i>
+          <span>CHANGES</span>
+          <span class="scm-badge" id="scm-changes-count">0</span>
+        </div>
+        <ul id="scm-changes-list" class="file-list"></ul>
+
+        <div class="tree-folder-header" style="margin-top: 10px;">
+          <i class="codicon codicon-chevron-down"></i>
+          <span>COMMITS</span>
+        </div>
+        <ul id="scm-history-list" class="file-list"></ul>
+      </div>
+    </aside>
+
     <section class="editor-and-panel">
       <div class="editor-tabs-bar">
         <div id="liquid-file-navbar"></div>
@@ -116,7 +156,7 @@
             <div class="term-muted">FluixIDE Cloud Container Ready. Type <b>help</b> for commands.</div>
           </div>
           <div class="terminal-input-line">
-            <span class="term-prompt">@user <span class="term-path">➜ /workspaces/FluixIDE (main) $</span></span>
+            <span class="term-prompt">@user <span class="term-path" id="term-path">➜ /workspaces/FLUIX-SYNC (main) $</span></span>
             <input type="text" id="terminal-input" autocomplete="off" spellcheck="false" />
           </div>
         </div>

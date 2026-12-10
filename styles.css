@@ -446,6 +446,72 @@ body {
   gap: 6px;
 }
 
+/* Source Control (Commit) Sidebar */
+.scm-box {
+  padding: 8px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.scm-input {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.scm-input:focus {
+  border-color: var(--accent);
+}
+
+.scm-commit-btn {
+  width: 100%;
+  padding: 6px 12px;
+  font-size: 12px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.scm-badge {
+  margin-left: auto;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+}
+
+.scm-commit-item {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.scm-commit-item strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.scm-commit-meta {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-family: "Cascadia Code", Consolas, monospace;
+}
+
+/* Editor & Bottom Panel */
 .editor-and-panel {
   flex: 1;
   display: flex;
@@ -536,11 +602,35 @@ body {
   font-family: "Cascadia Code", Consolas, monospace;
   font-size: 12.5px;
   overflow-y: auto;
+  cursor: text;
 }
 
 .term-muted {
   color: var(--text-muted);
   margin-bottom: 6px;
+}
+
+.term-line {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.45;
+  margin-bottom: 2px;
+}
+
+.term-info {
+  color: var(--term-blue);
+}
+
+.term-success {
+  color: var(--term-green);
+}
+
+.term-warn {
+  color: #d29922;
+}
+
+.term-error {
+  color: #f85149;
 }
 
 .terminal-input-line {
@@ -569,6 +659,26 @@ body {
   font-size: inherit;
 }
 
+.aux-panel-view {
+  flex: 1;
+  padding: 12px 14px;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 12.5px;
+  overflow-y: auto;
+}
+
+.ports-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 420px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-surface);
+}
+
+/* AI Chat Sidebar */
 .ai-sidebar {
   width: 300px;
   background: var(--bg-panel);
@@ -668,6 +778,7 @@ body {
   color: var(--btn-primary-fg);
 }
 
+/* Status Bar & Modal */
 .ide-statusbar {
   height: 24px;
   background: var(--bg-surface);
