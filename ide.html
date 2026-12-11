@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>FluixIDE [Codespaces]</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vscode/codicons@0.0.35/dist/codicon.css" />
   <link rel="stylesheet" href="styles.css" />
@@ -14,8 +14,8 @@
       <a href="index.html" class="ide-logo" title="Back to Landing Page">
         <i class="codicon codicon-code"></i>
       </a>
-      <i class="codicon codicon-arrow-left nav-icon"></i>
-      <i class="codicon codicon-arrow-right nav-icon"></i>
+      <i class="codicon codicon-arrow-left nav-icon hide-mobile"></i>
+      <i class="codicon codicon-arrow-right nav-icon hide-mobile"></i>
     </div>
 
     <div class="titlebar-center">
@@ -46,6 +46,8 @@
   </header>
 
   <div class="ide-main">
+    <div class="mobile-backdrop hidden" id="mobile-backdrop"></div>
+
     <aside class="activity-bar">
       <div class="activity-top">
         <button class="activity-btn active" id="nav-explorer-btn" title="Explorer">
@@ -57,8 +59,8 @@
       </div>
       <div class="activity-bottom">
         <button class="activity-btn" id="open-cloud-modal-btn" title="Cloud Sync Settings"><i class="codicon codicon-cloud"></i></button>
-        <button class="activity-btn" title="Accounts"><i class="codicon codicon-account"></i></button>
-        <button class="activity-btn" title="Settings"><i class="codicon codicon-settings-gear"></i></button>
+        <button class="activity-btn hide-mobile" title="Accounts"><i class="codicon codicon-account"></i></button>
+        <button class="activity-btn hide-mobile" title="Settings"><i class="codicon codicon-settings-gear"></i></button>
       </div>
     </aside>
 
@@ -130,10 +132,26 @@
 
     <section class="editor-and-panel">
       <div class="editor-tabs-bar">
-        <div id="liquid-file-navbar"></div>
+        <div id="liquid-file-navbar" class="hidden"></div>
+        <span class="empty-tabs-hint" id="empty-tabs-hint">No open files</span>
       </div>
 
-      <div class="editor-container" id="editor-container"></div>
+      <div class="editor-stage">
+        <div class="empty-workspace-state" id="empty-workspace-state">
+          <i class="codicon codicon-files empty-hero-icon"></i>
+          <h2>Empty Codespace</h2>
+          <p>Start by creating a file in any language (Python, C++, Java, HTML, JS, Rust, Go, etc.) or ask Fluix AI to build your project.</p>
+          <div class="empty-workspace-actions">
+            <button id="empty-new-file-btn" class="btn-primary">
+              <i class="codicon codicon-new-file"></i> Create New File
+            </button>
+            <button id="empty-open-ai-btn" class="btn-secondary">
+              <i class="codicon codicon-sparkle"></i> Ask Fluix AI
+            </button>
+          </div>
+        </div>
+        <div class="editor-container hidden" id="editor-container"></div>
+      </div>
 
       <div class="bottom-panel" id="bottom-panel">
         <div class="panel-header">
@@ -145,7 +163,7 @@
             <button class="panel-tab" data-tab="ports">Ports</button>
           </div>
           <div class="panel-actions">
-            <span class="shell-badge"><i class="codicon codicon-terminal"></i> bash</span>
+            <span class="shell-badge hide-mobile"><i class="codicon codicon-terminal"></i> bash</span>
             <button class="icon-btn" id="clear-terminal-btn" title="Clear Terminal"><i class="codicon codicon-trash"></i></button>
             <button class="icon-btn" id="close-panel-btn" title="Close Panel"><i class="codicon codicon-close"></i></button>
           </div>
@@ -153,11 +171,11 @@
 
         <div class="terminal-body" id="terminal-body">
           <div id="terminal-output">
-            <div class="term-muted">FluixIDE Cloud Container Ready. Type <b>help</b> for commands.</div>
+            <div class="term-muted">FluixIDE Cloud Container Ready. Type <b>help</b> for commands or <b>touch main.py</b> to create a file.</div>
           </div>
-          <div class="terminal-input-line" role="textbox" aria-label="Terminal input">
+          <div class="terminal-input-line">
             <span class="term-prompt">@user <span class="term-path" id="term-path">➜ /workspaces/FLUIX-SYNC (main) $</span></span>
-            <input type="text" id="terminal-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Enter terminal command" />
+            <input type="text" id="terminal-input" autocomplete="off" spellcheck="false" />
           </div>
         </div>
       </div>
@@ -176,14 +194,14 @@
         <div class="ai-welcome">
           <i class="codicon codicon-sparkle ai-hero-icon"></i>
           <h3>Build with Agent</h3>
-          <p>Ask Fluix AI to write code, fix bugs, or explain your current file.</p>
+          <p>Ask Fluix AI to create, edit, or delete files in any programming language.</p>
         </div>
       </div>
 
       <div class="ai-input-area">
         <textarea id="ai-prompt" rows="2" placeholder="Chat with Fluix AI..."></textarea>
         <div class="ai-input-footer">
-          <span class="ai-model-tag">Smart AI • Ready</span>
+          <span class="ai-model-tag">All Languages • Ready</span>
           <button id="ai-send-btn" class="icon-btn send-btn" title="Send">
             <i class="codicon codicon-arrow-up"></i>
           </button>
@@ -194,15 +212,15 @@
 
   <footer class="ide-statusbar">
     <div class="status-left">
-      <span class="status-remote"><i class="codicon codicon-remote"></i> Codespaces: FluixIDE</span>
+      <span class="status-remote"><i class="codicon codicon-remote"></i> <span class="hide-mobile">Codespaces:</span> FluixIDE</span>
       <span class="status-item"><i class="codicon codicon-source-control"></i> main</span>
-      <span class="status-item"><i class="codicon codicon-error"></i> 0 <i class="codicon codicon-warning"></i> 0</span>
+      <span class="status-item hide-mobile"><i class="codicon codicon-error"></i> 0 <i class="codicon codicon-warning"></i> 0</span>
     </div>
     <div class="status-right">
-      <span class="status-item" id="cloud-status-text"><i class="codicon codicon-cloud"></i> Local Ready</span>
-      <span class="status-item">UTF-8</span>
-      <span class="status-item" id="active-lang-status">HTML</span>
-      <span class="status-item"><i class="codicon codicon-bell"></i></span>
+      <span class="status-item" id="cloud-status-text"><i class="codicon codicon-cloud"></i> Ready</span>
+      <span class="status-item hide-mobile">UTF-8</span>
+      <button class="status-lang-btn" id="active-lang-status" title="Click to change language mode">NO FILE</button>
+      <span class="status-item hide-mobile"><i class="codicon codicon-bell"></i></span>
     </div>
   </footer>
 

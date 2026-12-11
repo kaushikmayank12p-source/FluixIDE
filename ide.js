@@ -1,13 +1,7 @@
 const AI_PROXY_URL = "https://fluix-ai-proxy.kaushikmayank.workers.dev";
 
-let workspaceFiles = {
-  "index.html": `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8" />\n  <title>My Fluix Project</title>\n  <link rel="stylesheet" href="style.css" />\n</head>\n<body>\n  <h1>Hello from FluixIDE!</h1>\n  <script src="index.js"></script>\n</body>\n</html>\n`,
-  "style.css": `body {\n  margin: 0;\n  padding: 2rem;\n  font-family: system-ui, sans-serif;\n  background: #0d1117;\n  color: #e6edf3;\n}\n`,
-  "index.js": `console.log("FluixIDE workspace ready!");\n`,
-  "README.md": `# FluixIDE Project\n\nSwitch between **index.html**, **style.css**, and **index.js** using the liquid navbar above!\n`,
-};
-
-let activeFile = "index.html";
+let workspaceFiles = {};
+let activeFile = null;
 let editor = null;
 let ideToggle = null;
 let fileLiquidNav = null;
@@ -16,6 +10,14 @@ let dirtyFiles = new Set();
 let gitCommits = [];
 let gitStaged = new Set();
 let activeSidebarTab = "explorer";
+
+const isPhoneViewport = () => window.innerWidth <= 768;
+const isTabletViewport = () => window.innerWidth <= 1024;
+
+function scheduleEditorLayout() {
+  if (!editor) return;
+  requestAnimationFrame(() => editor.layout());
+}
 
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
@@ -39,27 +41,152 @@ ideToggle = mountLiquidToggle(document.getElementById("theme-toggle-slot"), {
   onCheckedChange: (isDark) => applyTheme(isDark ? "dark" : "light"),
 });
 
+// =========================================
+// ALL-LANGUAGE DETECTION & FILE METADATA
+// =========================================
+const EXTENSION_LANG_MAP = {
+  html: "html",
+  htm: "html",
+  css: "css",
+  scss: "scss",
+  sass: "scss",
+  less: "less",
+  js: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  jsx: "javascript",
+  ts: "typescript",
+  tsx: "typescript",
+  json: "json",
+  jsonc: "json",
+  py: "python",
+  pyw: "python",
+  java: "java",
+  c: "c",
+  h: "c",
+  cpp: "cpp",
+  cc: "cpp",
+  cxx: "cpp",
+  hpp: "cpp",
+  hh: "cpp",
+  cs: "csharp",
+  go: "go",
+  rs: "rust",
+  rb: "ruby",
+  php: "php",
+  swift: "swift",
+  kt: "kotlin",
+  kts: "kotlin",
+  dart: "dart",
+  lua: "lua",
+  r: "r",
+  sql: "sql",
+  sh: "shell",
+  bash: "shell",
+  zsh: "shell",
+  ps1: "powershell",
+  bat: "bat",
+  cmd: "bat",
+  yaml: "yaml",
+  yml: "yaml",
+  toml: "ini",
+  ini: "ini",
+  conf: "ini",
+  env: "ini",
+  xml: "xml",
+  svg: "xml",
+  md: "markdown",
+  mdx: "markdown",
+  graphql: "graphql",
+  gql: "graphql",
+  sol: "solidity",
+  proto: "protobuf",
+  pl: "perl",
+  pm: "perl",
+  m: "objective-c",
+  mm: "objective-c",
+  scala: "scala",
+  clj: "clojure",
+  cljs: "clojure",
+  ex: "elixir",
+  exs: "elixir",
+  hs: "haskell",
+  fs: "fsharp",
+  fsx: "fsharp",
+  vb: "vb",
+  pas: "pascal",
+  asm: "asm",
+  s: "asm",
+  vue: "html",
+  svelte: "html",
+  astro: "html",
+};
+
+const DEFAULT_FILENAME_BY_LANG = {
+  html: "index.html",
+  css: "style.css",
+  scss: "style.scss",
+  js: "app.js",
+  javascript: "app.js",
+  jsx: "App.jsx",
+  ts: "app.ts",
+  typescript: "app.ts",
+  tsx: "App.tsx",
+  py: "main.py",
+  python: "main.py",
+  java: "Main.java",
+  c: "main.c",
+  cpp: "main.cpp",
+  csharp: "Program.cs",
+  cs: "Program.cs",
+  go: "main.go",
+  rust: "main.rs",
+  rs: "main.rs",
+  ruby: "main.rb",
+  rb: "main.rb",
+  php: "index.php",
+  swift: "main.swift",
+  kotlin: "Main.kt",
+  kt: "Main.kt",
+  dart: "main.dart",
+  sql: "query.sql",
+  sh: "script.sh",
+  bash: "script.sh",
+  json: "data.json",
+  yaml: "config.yaml",
+  yml: "config.yml",
+  md: "README.md",
+  markdown: "README.md",
+};
+
 function detectLanguage(filename) {
-  const ext = filename.split(".").pop().toLowerCase();
-  const map = {
-    js: "javascript",
-    ts: "typescript",
-    html: "html",
-    css: "css",
-    json: "json",
-    py: "python",
-    md: "markdown",
-    sh: "shell",
-  };
-  return map[ext] || "plaintext";
+  if (!filename) return "plaintext";
+  const base = filename.split("/").pop();
+  const lower = base.toLowerCase();
+  if (lower === "dockerfile") return "dockerfile";
+  if (lower === "makefile") return "makefile";
+
+  const ext = lower.includes(".") ? lower.split(".").pop() : "";
+  if (EXTENSION_LANG_MAP[ext]) return EXTENSION_LANG_MAP[ext];
+
+  if (window.monaco && monaco.languages) {
+    const registered = monaco.languages.getLanguages();
+    const match = registered.find(
+      (lang) =>
+        (Array.isArray(lang.extensions) && lang.extensions.includes(`.${ext}`)) ||
+        (Array.isArray(lang.filenames) && lang.filenames.some((fn) => fn.toLowerCase() === lower))
+    );
+    if (match) return match.id;
+  }
+  return "plaintext";
 }
 
 function getFileNavMeta(filename) {
   const ext = filename.split(".").pop().toLowerCase();
-  if (ext === "html") return { icon: NimbusIcons.html, fx: "glow" };
-  if (ext === "css") return { icon: NimbusIcons.css, fx: "drop" };
-  if (ext === "js" || ext === "ts") return { icon: NimbusIcons.js, fx: "spin" };
-  if (ext === "md") return { icon: NimbusIcons.md, fx: "pop" };
+  if (ext === "html" || ext === "htm" || ext === "vue" || ext === "svelte") return { icon: NimbusIcons.html, fx: "glow" };
+  if (ext === "css" || ext === "scss" || ext === "less") return { icon: NimbusIcons.css, fx: "drop" };
+  if (ext === "js" || ext === "jsx" || ext === "ts" || ext === "tsx") return { icon: NimbusIcons.js, fx: "spin" };
+  if (ext === "md" || ext === "mdx") return { icon: NimbusIcons.md, fx: "pop" };
   return { icon: NimbusIcons.file, fx: "pop" };
 }
 
@@ -74,13 +201,37 @@ function buildNavItems() {
   });
 }
 
+function syncEditorVisibility() {
+  const emptyState = document.getElementById("empty-workspace-state");
+  const editorEl = document.getElementById("editor-container");
+  const navHost = document.getElementById("liquid-file-navbar");
+  const emptyHint = document.getElementById("empty-tabs-hint");
+  const langBtn = document.getElementById("active-lang-status");
+
+  const hasFiles = getVisibleFiles().length > 0 && activeFile && workspaceFiles[activeFile] !== undefined;
+
+  if (hasFiles) {
+    emptyState.classList.add("hidden");
+    editorEl.classList.remove("hidden");
+    navHost.classList.remove("hidden");
+    emptyHint.classList.add("hidden");
+    scheduleEditorLayout();
+  } else {
+    emptyState.classList.remove("hidden");
+    editorEl.classList.add("hidden");
+    navHost.classList.add("hidden");
+    emptyHint.classList.remove("hidden");
+    langBtn.textContent = "NO FILE";
+  }
+}
+
 function renderSCM() {
   const countEl = document.getElementById("scm-changes-count");
   const changesList = document.getElementById("scm-changes-list");
   const historyList = document.getElementById("scm-history-list");
   if (!changesList || !historyList) return;
 
-  const changed = Array.from(dirtyFiles).filter((f) => workspaceFiles[f] !== undefined);
+  const changed = Array.from(dirtyFiles);
   countEl.textContent = String(changed.length);
   changesList.innerHTML = "";
 
@@ -88,10 +239,11 @@ function renderSCM() {
     changesList.innerHTML = `<li class="file-item" style="cursor:default;"><span>No uncommitted changes</span></li>`;
   } else {
     changed.forEach((filename) => {
+      const exists = workspaceFiles[filename] !== undefined;
       const li = document.createElement("li");
       li.className = "file-item";
-      li.innerHTML = `<i class="codicon codicon-diff-modified"></i> <span>${filename}</span>`;
-      li.onclick = () => openFile(filename);
+      li.innerHTML = `<i class="codicon ${exists ? "codicon-diff-modified" : "codicon-diff-removed"}"></i> <span class="file-item-name">${filename}${exists ? "" : " (deleted)"}</span>`;
+      if (exists) li.onclick = () => openFile(filename);
       changesList.appendChild(li);
     });
   }
@@ -114,13 +266,41 @@ function renderExplorerAndTabs(rebuildNavbar = true) {
   fileList.innerHTML = "";
 
   const filenames = getVisibleFiles();
+  if (filenames.length === 0) {
+    fileList.innerHTML = `<li class="explorer-empty-note">No files yet. Tap <b>+</b> above or ask Fluix AI to create files.</li>`;
+    syncEditorVisibility();
+    renderSCM();
+    return;
+  }
+
   filenames.forEach((filename) => {
     const li = document.createElement("li");
     li.className = `file-item ${filename === activeFile ? "active" : ""}`;
-    li.innerHTML = `<i class="codicon codicon-file"></i> <span>${filename}</span>`;
+
+    const icon = document.createElement("i");
+    icon.className = "codicon codicon-file";
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "file-item-name";
+    nameSpan.textContent = filename;
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "file-row-del";
+    delBtn.title = `Delete ${filename}`;
+    delBtn.innerHTML = `<i class="codicon codicon-trash"></i>`;
+    delBtn.onclick = (e) => {
+      e.stopPropagation();
+      deleteFileFromWorkspace(filename);
+    };
+
+    li.appendChild(icon);
+    li.appendChild(nameSpan);
+    li.appendChild(delBtn);
     li.onclick = () => openFile(filename);
     fileList.appendChild(li);
   });
+
+  syncEditorVisibility();
 
   const activeIndex = Math.max(0, filenames.indexOf(activeFile));
   const currentTone = document.documentElement.getAttribute("data-theme") || "dark";
@@ -148,7 +328,7 @@ function renderExplorerAndTabs(rebuildNavbar = true) {
 
 function openFile(filename, syncNavbar = true) {
   if (!Object.prototype.hasOwnProperty.call(workspaceFiles, filename)) return;
-  if (editor && workspaceFiles[activeFile] !== undefined) {
+  if (editor && activeFile && workspaceFiles[activeFile] !== undefined && activeFile !== filename) {
     workspaceFiles[activeFile] = editor.getValue();
   }
   activeFile = filename;
@@ -164,15 +344,43 @@ function openFile(filename, syncNavbar = true) {
     const idx = getVisibleFiles().indexOf(filename);
     if (idx !== -1) fileLiquidNav.setActive(idx, true);
   }
+  if (isPhoneViewport()) {
+    closeAllDrawers();
+  }
+}
+
+function deleteFileFromWorkspace(filename, skipConfirm = false) {
+  if (!Object.prototype.hasOwnProperty.call(workspaceFiles, filename)) return false;
+  if (!skipConfirm && !confirm(`Delete ${filename}?`)) return false;
+
+  delete workspaceFiles[filename];
+  dirtyFiles.add(filename);
+
+  const remaining = getVisibleFiles();
+  if (remaining.length === 0) {
+    activeFile = null;
+    if (editor) {
+      editor.setModel(monaco.editor.createModel("", "plaintext"));
+    }
+    renderExplorerAndTabs(true);
+  } else if (activeFile === filename) {
+    activeFile = remaining[0];
+    openFile(activeFile, false);
+    renderExplorerAndTabs(true);
+  } else {
+    renderExplorerAndTabs(true);
+  }
+  return true;
 }
 
 require.config({ paths: { vs: "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.58.0/min/vs" } });
 
 require(["vs/editor/editor.main"], async function () {
   const loaded = await FluixCloud.loadProject(currentSyncCode);
-  if (loaded) {
+  if (loaded && typeof loaded === "object") {
     workspaceFiles = loaded;
-    activeFile = getVisibleFiles()[0] || "index.html";
+    const files = getVisibleFiles();
+    activeFile = files.length > 0 ? files[0] : null;
   }
 
   document.getElementById("sync-code-display").textContent = currentSyncCode;
@@ -181,17 +389,26 @@ require(["vs/editor/editor.main"], async function () {
   updatePromptPath();
 
   const initialTheme = document.documentElement.getAttribute("data-theme") === "light" ? "vs" : "vs-dark";
+  const editorEl = document.getElementById("editor-container");
+  const startLang = activeFile ? detectLanguage(activeFile) : "plaintext";
+  document.getElementById("active-lang-status").textContent = activeFile ? startLang.toUpperCase() : "NO FILE";
 
-  editor = monaco.editor.create(document.getElementById("editor-container"), {
-    value: workspaceFiles[activeFile] || "",
-    language: detectLanguage(activeFile),
+  editor = monaco.editor.create(editorEl, {
+    value: activeFile ? workspaceFiles[activeFile] || "" : "",
+    language: startLang,
     theme: initialTheme,
     automaticLayout: true,
-    fontSize: 14,
-    minimap: { enabled: true },
+    fontSize: isPhoneViewport() ? 13 : 14,
+    minimap: { enabled: window.innerWidth > 900 },
   });
 
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => editor.layout());
+    ro.observe(editorEl);
+  }
+
   editor.onDidChangeModelContent(() => {
+    if (!activeFile || workspaceFiles[activeFile] === undefined) return;
     workspaceFiles[activeFile] = editor.getValue();
     dirtyFiles.add(activeFile);
     renderSCM();
@@ -200,16 +417,81 @@ require(["vs/editor/editor.main"], async function () {
   renderExplorerAndTabs(true);
 });
 
+document.getElementById("active-lang-status").onclick = () => {
+  if (!activeFile || !editor || !window.monaco) return;
+  const available = monaco.languages.getLanguages().map((l) => l.id);
+  const currentLang = editor.getModel()?.getLanguageId() || "plaintext";
+  const chosen = prompt(
+    `Current language: ${currentLang}\nEnter any language ID (e.g. python, cpp, java, rust, go, html, css, javascript, typescript, sql, php, swift, kotlin, ruby, csharp):`,
+    currentLang
+  );
+  if (!chosen) return;
+  const normalized = chosen.trim().toLowerCase();
+  if (!available.includes(normalized)) {
+    return alert(`Unknown language "${normalized}". Available examples: ${available.slice(0, 25).join(", ")}`);
+  }
+  monaco.editor.setModelLanguage(editor.getModel(), normalized);
+  document.getElementById("active-lang-status").textContent = normalized.toUpperCase();
+};
+
 const explorerSidebar = document.getElementById("explorer-sidebar");
 const scmSidebar = document.getElementById("scm-sidebar");
+const aiSidebar = document.getElementById("ai-sidebar");
+const mobileBackdrop = document.getElementById("mobile-backdrop");
 const navExplorerBtn = document.getElementById("nav-explorer-btn");
 const navScmBtn = document.getElementById("nav-scm-btn");
+
+function syncBackdrop() {
+  if (!mobileBackdrop) return;
+  const leftOpen = !explorerSidebar.classList.contains("hidden") || !scmSidebar.classList.contains("hidden");
+  const rightOpen = !aiSidebar.classList.contains("hidden");
+  const show = (isPhoneViewport() && (leftOpen || rightOpen)) || (!isPhoneViewport() && isTabletViewport() && rightOpen);
+  mobileBackdrop.classList.toggle("hidden", !show);
+}
+
+function closeAllDrawers() {
+  explorerSidebar.classList.add("hidden");
+  scmSidebar.classList.add("hidden");
+  aiSidebar.classList.add("hidden");
+  navExplorerBtn.classList.remove("active");
+  navScmBtn.classList.remove("active");
+  syncBackdrop();
+  scheduleEditorLayout();
+}
+
+function initResponsiveDrawers() {
+  if (isPhoneViewport()) {
+    closeAllDrawers();
+  } else if (isTabletViewport()) {
+    aiSidebar.classList.add("hidden");
+    syncBackdrop();
+  }
+}
+
+initResponsiveDrawers();
+
+if (mobileBackdrop) {
+  mobileBackdrop.onclick = closeAllDrawers;
+}
+
+window.addEventListener("resize", () => {
+  syncBackdrop();
+  if (editor) {
+    editor.updateOptions({
+      fontSize: isPhoneViewport() ? 13 : 14,
+      minimap: { enabled: window.innerWidth > 900 },
+    });
+    scheduleEditorLayout();
+  }
+});
 
 function switchSidebar(tab) {
   if (tab === "explorer") {
     if (activeSidebarTab === "explorer" && !explorerSidebar.classList.contains("hidden")) {
       explorerSidebar.classList.add("hidden");
       navExplorerBtn.classList.remove("active");
+      syncBackdrop();
+      scheduleEditorLayout();
       return;
     }
     activeSidebarTab = "explorer";
@@ -217,10 +499,13 @@ function switchSidebar(tab) {
     scmSidebar.classList.add("hidden");
     navExplorerBtn.classList.add("active");
     navScmBtn.classList.remove("active");
+    if (isPhoneViewport()) aiSidebar.classList.add("hidden");
   } else if (tab === "scm") {
     if (activeSidebarTab === "scm" && !scmSidebar.classList.contains("hidden")) {
       scmSidebar.classList.add("hidden");
       navScmBtn.classList.remove("active");
+      syncBackdrop();
+      scheduleEditorLayout();
       return;
     }
     activeSidebarTab = "scm";
@@ -228,8 +513,11 @@ function switchSidebar(tab) {
     explorerSidebar.classList.add("hidden");
     navScmBtn.classList.add("active");
     navExplorerBtn.classList.remove("active");
+    if (isPhoneViewport()) aiSidebar.classList.add("hidden");
     renderSCM();
   }
+  syncBackdrop();
+  scheduleEditorLayout();
 }
 
 navExplorerBtn.onclick = () => switchSidebar("explorer");
@@ -237,11 +525,22 @@ navScmBtn.onclick = () => switchSidebar("scm");
 
 document.getElementById("toggle-sidebar-btn").onclick = () => {
   const currentSidebar = activeSidebarTab === "scm" ? scmSidebar : explorerSidebar;
+  const willOpen = currentSidebar.classList.contains("hidden");
   currentSidebar.classList.toggle("hidden");
+  if (willOpen) {
+    if (activeSidebarTab === "scm") navScmBtn.classList.add("active");
+    else navExplorerBtn.classList.add("active");
+    if (isPhoneViewport()) aiSidebar.classList.add("hidden");
+  } else {
+    navExplorerBtn.classList.remove("active");
+    navScmBtn.classList.remove("active");
+  }
+  syncBackdrop();
+  scheduleEditorLayout();
 };
 
 async function commitAndSyncChanges(customMessage) {
-  if (editor && workspaceFiles[activeFile] !== undefined) {
+  if (editor && activeFile && workspaceFiles[activeFile] !== undefined) {
     workspaceFiles[activeFile] = editor.getValue();
   }
   const inputEl = document.getElementById("scm-commit-input");
@@ -276,39 +575,64 @@ document.getElementById("scm-commit-input").addEventListener("keydown", async (e
 
 document.getElementById("scm-refresh-btn").onclick = () => renderSCM();
 
-document.getElementById("new-file-btn").onclick = () => {
-  const name = prompt("Enter new file name (e.g. app.js or src/utils.js):");
+function promptCreateNewFile() {
+  const name = prompt("Enter file name with extension (e.g. index.html, main.py, app.cpp, Main.java, script.js):");
   if (!name) return;
-  const cleanName = name.replace(/^\/+/, "");
-  if (workspaceFiles[cleanName] !== undefined) return alert("File already exists.");
+  const cleanName = name.replace(/^\/+/, "").trim();
+  if (!cleanName) return;
+  if (workspaceFiles[cleanName] !== undefined) {
+    openFile(cleanName, true);
+    return;
+  }
   workspaceFiles[cleanName] = "";
   dirtyFiles.add(cleanName);
   openFile(cleanName, false);
   renderExplorerAndTabs(true);
+}
+
+document.getElementById("new-file-btn").onclick = promptCreateNewFile;
+document.getElementById("empty-new-file-btn").onclick = promptCreateNewFile;
+
+document.getElementById("empty-open-ai-btn").onclick = () => {
+  aiSidebar.classList.remove("hidden");
+  syncBackdrop();
+  scheduleEditorLayout();
+  aiPrompt.focus();
 };
 
 document.getElementById("delete-file-btn").onclick = () => {
-  const keys = getVisibleFiles();
-  if (keys.length <= 1) return alert("Cannot delete the last remaining file.");
-  if (!confirm(`Delete ${activeFile}?`)) return;
-  dirtyFiles.delete(activeFile);
-  delete workspaceFiles[activeFile];
-  const nextFile = getVisibleFiles()[0];
-  openFile(nextFile, false);
-  renderExplorerAndTabs(true);
+  if (!activeFile) return alert("No active file selected to delete.");
+  deleteFileFromWorkspace(activeFile);
 };
 
-document.getElementById("toggle-panel-btn").onclick = () =>
+document.getElementById("toggle-panel-btn").onclick = () => {
   document.getElementById("bottom-panel").classList.toggle("hidden");
+  scheduleEditorLayout();
+};
 
-document.getElementById("close-panel-btn").onclick = () =>
+document.getElementById("close-panel-btn").onclick = () => {
   document.getElementById("bottom-panel").classList.add("hidden");
+  scheduleEditorLayout();
+};
 
-document.getElementById("toggle-ai-btn").onclick = () =>
-  document.getElementById("ai-sidebar").classList.toggle("hidden");
+document.getElementById("toggle-ai-btn").onclick = () => {
+  const willOpen = aiSidebar.classList.contains("hidden");
+  aiSidebar.classList.toggle("hidden");
+  if (willOpen && isPhoneViewport()) {
+    explorerSidebar.classList.add("hidden");
+    scmSidebar.classList.add("hidden");
+    navExplorerBtn.classList.remove("active");
+    navScmBtn.classList.remove("active");
+  }
+  syncBackdrop();
+  scheduleEditorLayout();
+};
 
-document.getElementById("close-ai-btn").onclick = () =>
-  document.getElementById("ai-sidebar").classList.add("hidden");
+document.getElementById("close-ai-btn").onclick = () => {
+  aiSidebar.classList.add("hidden");
+  syncBackdrop();
+  scheduleEditorLayout();
+};
 
 const terminalBody = document.getElementById("terminal-body");
 const termInput = document.getElementById("terminal-input");
@@ -320,6 +644,7 @@ let commandHistory = [];
 let historyIndex = -1;
 let outputLogs = ["[FluixIDE] Workspace initialized."];
 let livePreviewUrl = null;
+let lastRuntimeError = "";
 
 function logOutput(msg) {
   outputLogs.push(`[${new Date().toLocaleTimeString()}] ${msg}`);
@@ -392,7 +717,7 @@ function parseArgs(str) {
 }
 
 function buildLivePreview(entryHtml = "index.html") {
-  if (editor && workspaceFiles[activeFile] !== undefined) {
+  if (editor && activeFile && workspaceFiles[activeFile] !== undefined) {
     workspaceFiles[activeFile] = editor.getValue();
   }
   const htmlFile = workspaceFiles[entryHtml] !== undefined ? entryHtml : getVisibleFiles().find((f) => f.endsWith(".html"));
@@ -415,7 +740,7 @@ function buildLivePreview(entryHtml = "index.html") {
 }
 
 function executeJSFile(filename) {
-  if (editor && workspaceFiles[activeFile] !== undefined) {
+  if (editor && activeFile && workspaceFiles[activeFile] !== undefined) {
     workspaceFiles[activeFile] = editor.getValue();
   }
   const code = workspaceFiles[filename];
@@ -446,9 +771,11 @@ function executeJSFile(filename) {
   try {
     const fn = new Function("console", code);
     const result = fn(sandboxConsole);
+    lastRuntimeError = "";
     if (result !== undefined) appendTerm(formatVal(result), "muted");
   } catch (err) {
-    appendTerm(`${err.name}: ${err.message}`, "error");
+    lastRuntimeError = `Error in ${filename}: ${err.name}: ${err.message}`;
+    appendTerm(`${err.name}: ${err.message} (type 'fix' to auto-repair with AI)`, "error");
   }
 }
 
@@ -460,6 +787,24 @@ async function runTerminalCommand(rawLine) {
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")}`
   );
+
+  if (rawLine.trim() === "fix") {
+    const markers = window.monaco ? monaco.editor.getModelMarkers({}) : [];
+    const syntaxErrors = markers
+      .filter((m) => m.severity === monaco.MarkerSeverity.Error)
+      .map((m) => `Line ${m.startLineNumber}: ${m.message}`)
+      .join("; ");
+
+    const issue = lastRuntimeError || (syntaxErrors && activeFile ? `Syntax errors in ${activeFile}: ${syntaxErrors}` : "");
+    if (!issue) {
+      appendTerm("✔ No runtime or syntax errors detected to fix.", "success");
+      return;
+    }
+    appendTerm(`Fixing: ${issue}`, "info");
+    aiPrompt.value = `Fix this error completely and return the full corrected file(s):\n${issue}`;
+    await handleAISend();
+    return;
+  }
 
   const redirectMatch = rawLine.match(/^echo\s+(.+?)\s*(>>?)\s*(\S+)$/);
   if (redirectMatch) {
@@ -477,7 +822,11 @@ async function runTerminalCommand(rawLine) {
       workspaceFiles[targetPath] = text + "\n";
     }
     dirtyFiles.add(targetPath);
-    if (activeFile === targetPath && editor) editor.setValue(workspaceFiles[targetPath]);
+    if (!activeFile) activeFile = targetPath;
+    if (activeFile === targetPath && editor) {
+      const model = monaco.editor.createModel(workspaceFiles[targetPath], detectLanguage(targetPath));
+      editor.setModel(model);
+    }
     renderExplorerAndTabs(true);
     return;
   }
@@ -490,7 +839,7 @@ async function runTerminalCommand(rawLine) {
     case "help":
       appendTerm("File & Dir:   ls [-la], pwd, cd <dir>, mkdir <dir>, touch <file>, cat <file>, rm <file>, mv <src> <dst>, cp <src> <dst>", "info");
       appendTerm("Search/Text:  echo <text> [> file], grep <word> [file], wc <file>, open <file>", "info");
-      appendTerm("Run & Build:  node <file.js>, run [file.js], preview [file.html]", "info");
+      appendTerm("Run & Build:  node <file.js>, run [file.js], preview [file.html], fix", "info");
       appendTerm("Cloud & Git:  sync, load <CODE>, git <status|add|commit|push|log>, ai <prompt>, clear, whoami, date", "info");
       break;
 
@@ -620,14 +969,7 @@ async function runTerminalCommand(rawLine) {
       if (matchingKeys.length === 0) {
         return appendTerm(`rm: cannot remove '${targetArg}': No such file or directory`, "error");
       }
-      matchingKeys.forEach((k) => {
-        delete workspaceFiles[k];
-        dirtyFiles.delete(k);
-      });
-      if (getVisibleFiles().length === 0) workspaceFiles["README.md"] = "# FluixIDE\n";
-      if (!workspaceFiles[activeFile]) activeFile = getVisibleFiles()[0];
-      openFile(activeFile, false);
-      renderExplorerAndTabs(true);
+      matchingKeys.forEach((k) => deleteFileFromWorkspace(k, true));
       appendTerm(`Removed ${targetArg}`, "muted");
       break;
     }
@@ -641,7 +983,7 @@ async function runTerminalCommand(rawLine) {
       }
       workspaceFiles[dst] = workspaceFiles[src];
       delete workspaceFiles[src];
-      dirtyFiles.delete(src);
+      dirtyFiles.add(src);
       dirtyFiles.add(dst);
       if (activeFile === src) activeFile = dst;
       openFile(activeFile, false);
@@ -699,8 +1041,8 @@ async function runTerminalCommand(rawLine) {
     case "node":
     case "run": {
       const target = args[1] ? resolvePath(args[1]) : activeFile;
-      if (!target.endsWith(".js")) {
-        return appendTerm(`Usage: ${cmd} <file.js> (active file is ${activeFile})`, "warn");
+      if (!target || !target.endsWith(".js")) {
+        return appendTerm(`Usage: ${cmd} <file.js>`, "warn");
       }
       executeJSFile(target);
       break;
@@ -716,7 +1058,7 @@ async function runTerminalCommand(rawLine) {
     }
 
     case "sync": {
-      if (editor && workspaceFiles[activeFile] !== undefined) {
+      if (editor && activeFile && workspaceFiles[activeFile] !== undefined) {
         workspaceFiles[activeFile] = editor.getValue();
       }
       const status = await FluixCloud.saveProject(currentSyncCode, workspaceFiles);
@@ -750,7 +1092,7 @@ async function runTerminalCommand(rawLine) {
         const { hash, status } = await commitAndSyncChanges(msg);
         appendTerm(`[main ${hash}] ${msg} (${status})`, "success");
       } else if (sub === "push") {
-        if (editor) workspaceFiles[activeFile] = editor.getValue();
+        if (editor && activeFile) workspaceFiles[activeFile] = editor.getValue();
         const status = await FluixCloud.saveProject(currentSyncCode, workspaceFiles);
         dirtyFiles.clear();
         renderSCM();
@@ -768,29 +1110,9 @@ async function runTerminalCommand(rawLine) {
       const prompt = args.slice(1).join(" ");
       if (!prompt) return appendTerm("Usage: ai <your question or task>", "warn");
       appendTerm("Querying Fluix AI...", "muted");
-      try {
-        const res = await fetch(AI_PROXY_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            prompt: `${prompt}\n\n(Return the complete updated file inside a markdown code block.)`,
-            filename: activeFile,
-            code: editor ? editor.getValue() : workspaceFiles[activeFile],
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "AI request failed");
-        const match = data.reply.match(/```([a-zA-Z0-9_.-]*)\n([\s\S]*?)```/);
-        if (match) {
-          const targetFile = resolveTargetFileForBlock(match[1]);
-          applyCodeToEditor(targetFile, match[2].replace(/\n$/, ""));
-          appendTerm(`✔ Applied AI code to ${targetFile}`, "success");
-        } else {
-          appendTerm(data.reply, "info");
-        }
-      } catch (err) {
-        appendTerm(`AI Error: ${err.message}`, "error");
-      }
+      aiPrompt.value = prompt;
+      await handleAISend();
+      appendTerm("✔ Fluix AI actions applied.", "success");
       break;
     }
 
@@ -831,7 +1153,7 @@ termInput.addEventListener("keydown", async (e) => {
     const val = termInput.value;
     const parts = val.split(/\s+/);
     const last = parts[parts.length - 1];
-    const commands = ["help", "ls", "cd", "pwd", "mkdir", "touch", "cat", "rm", "mv", "cp", "grep", "wc", "open", "node", "run", "preview", "sync", "load", "git", "ai", "clear"];
+    const commands = ["help", "ls", "cd", "pwd", "mkdir", "touch", "cat", "rm", "mv", "cp", "grep", "wc", "open", "node", "run", "preview", "fix", "sync", "load", "git", "ai", "clear"];
     const pool = parts.length === 1 ? [...commands, ...getVisibleFiles()] : getVisibleFiles();
     const match = pool.find((item) => item.startsWith(last));
     if (match) {
@@ -891,7 +1213,9 @@ document.querySelectorAll(".panel-tab").forEach((tabBtn) => {
 const cloudModal = document.getElementById("cloud-modal");
 
 async function triggerSyncAndOpenModal() {
-  if (editor) workspaceFiles[activeFile] = editor.getValue();
+  if (editor && activeFile && workspaceFiles[activeFile] !== undefined) {
+    workspaceFiles[activeFile] = editor.getValue();
+  }
   const status = await FluixCloud.saveProject(currentSyncCode, workspaceFiles);
   dirtyFiles.clear();
   renderSCM();
@@ -916,15 +1240,17 @@ document.getElementById("modal-load-btn").onclick = () => {
 };
 
 // =========================================
-// SMART AI CHAT PANEL (Auto-Writes to Editor)
+// SMART AI AGENT (Create, Edit & Delete Files)
 // =========================================
 const aiMessages = document.getElementById("ai-messages");
 const aiPrompt = document.getElementById("ai-prompt");
+let chatHistory = [];
 
 function applyCodeToEditor(targetFile, newCode) {
-  const isNewFile = !Object.prototype.hasOwnProperty.call(workspaceFiles, targetFile);
-  workspaceFiles[targetFile] = newCode;
-  dirtyFiles.add(targetFile);
+  const cleanFile = targetFile.replace(/^\/+/, "").trim();
+  const isNewFile = !Object.prototype.hasOwnProperty.call(workspaceFiles, cleanFile);
+  workspaceFiles[cleanFile] = newCode;
+  dirtyFiles.add(cleanFile);
 
   if (isNewFile) {
     renderExplorerAndTabs(true);
@@ -932,59 +1258,88 @@ function applyCodeToEditor(targetFile, newCode) {
     renderSCM();
   }
 
-  if (activeFile !== targetFile) {
-    openFile(targetFile, true);
+  if (activeFile !== cleanFile) {
+    openFile(cleanFile, true);
   } else if (editor) {
     editor.setValue(newCode);
   }
 }
 
-function resolveTargetFileForBlock(langTag) {
+function resolveTargetFileForBlock(langTag, explicitFile) {
+  if (explicitFile && explicitFile.trim()) {
+    return explicitFile.trim().replace(/^\/+/, "");
+  }
+
   const tag = (langTag || "").trim().toLowerCase();
   const visible = getVisibleFiles();
 
   if (tag && Object.prototype.hasOwnProperty.call(workspaceFiles, tag)) return tag;
 
-  const activeExt = activeFile.split(".").pop().toLowerCase();
-  const extByLang = {
-    html: ["html", "htm"],
-    css: ["css"],
-    js: ["js", "mjs"],
-    javascript: ["js", "mjs"],
-    ts: ["ts"],
-    typescript: ["ts"],
-    json: ["json"],
-    py: ["py"],
-    python: ["py"],
-    md: ["md"],
-    markdown: ["md"],
-  };
+  if (activeFile) {
+    const activeExt = activeFile.split(".").pop().toLowerCase();
+    const extByLang = {
+      html: ["html", "htm"],
+      css: ["css", "scss"],
+      js: ["js", "mjs", "jsx"],
+      javascript: ["js", "mjs", "jsx"],
+      ts: ["ts", "tsx"],
+      typescript: ["ts", "tsx"],
+      json: ["json"],
+      py: ["py"],
+      python: ["py"],
+      cpp: ["cpp", "cc", "cxx"],
+      c: ["c", "h"],
+      java: ["java"],
+      go: ["go"],
+      rust: ["rs"],
+      md: ["md"],
+      markdown: ["md"],
+    };
 
-  const matchingExts = extByLang[tag];
-  if (matchingExts) {
-    if (matchingExts.includes(activeExt)) return activeFile;
-    const matchedFile = visible.find((f) => matchingExts.includes(f.split(".").pop().toLowerCase()));
-    if (matchedFile) return matchedFile;
+    const matchingExts = extByLang[tag];
+    if (matchingExts) {
+      if (matchingExts.includes(activeExt)) return activeFile;
+      const matchedFile = visible.find((f) => matchingExts.includes(f.split(".").pop().toLowerCase()));
+      if (matchedFile) return matchedFile;
+    }
+    return activeFile;
   }
 
-  return activeFile;
+  return DEFAULT_FILENAME_BY_LANG[tag] || (tag ? `main.${tag}` : "index.html");
 }
 
 function renderAIResponse(bubble, replyText) {
-  const codeBlockRegex = /```([a-zA-Z0-9_.-]*)\n([\s\S]*?)```/g;
+  const deleteRegex = /^DELETE_FILE:\s*([^\n\r]+)$/gm;
+  const codeBlockRegex = /```([a-zA-Z0-9_.-]*)(?::([^\n`]+))?\n([\s\S]*?)```/g;
+
+  const deletions = [];
+  let delMatch;
+  while ((delMatch = deleteRegex.exec(replyText)) !== null) {
+    const fname = delMatch[1].trim().replace(/^["'`]|["'`]$/g, "").replace(/^\/+/, "");
+    if (fname) deletions.push(fname);
+  }
+
   const blocks = [];
   let match;
   while ((match = codeBlockRegex.exec(replyText)) !== null) {
-    blocks.push({ lang: match[1], code: match[2].replace(/\n$/, "") });
+    blocks.push({
+      lang: match[1],
+      explicitFile: match[2] || "",
+      code: match[3].replace(/\n$/, ""),
+    });
   }
 
-  if (blocks.length === 0) {
+  if (blocks.length === 0 && deletions.length === 0) {
     bubble.textContent = replyText;
     return;
   }
 
   bubble.innerHTML = "";
-  const explanation = replyText.replace(codeBlockRegex, "").trim();
+  const explanation = replyText
+    .replace(codeBlockRegex, "")
+    .replace(deleteRegex, "")
+    .trim();
+
   if (explanation) {
     const textEl = document.createElement("div");
     textEl.className = "ai-reply-text";
@@ -992,16 +1347,48 @@ function renderAIResponse(bubble, replyText) {
     bubble.appendChild(textEl);
   }
 
-  const appliedTargets = new Set();
-  blocks.forEach((block) => {
-    const targetFile = resolveTargetFileForBlock(block.lang);
-    const previousCode = workspaceFiles[targetFile] ?? "";
-    const autoApplied = !appliedTargets.has(targetFile);
-
-    if (autoApplied) {
-      appliedTargets.add(targetFile);
-      applyCodeToEditor(targetFile, block.code);
+  deletions.forEach((targetFile) => {
+    const existed = Object.prototype.hasOwnProperty.call(workspaceFiles, targetFile);
+    const backupCode = existed ? workspaceFiles[targetFile] : null;
+    if (existed) {
+      deleteFileFromWorkspace(targetFile, true);
     }
+
+    const card = document.createElement("div");
+    card.className = "ai-code-card";
+
+    const header = document.createElement("div");
+    header.className = "ai-code-header deleted";
+
+    const label = document.createElement("span");
+    label.textContent = existed ? `🗑 Deleted ${targetFile}` : `File ${targetFile} not found`;
+
+    const actions = document.createElement("div");
+    actions.className = "ai-code-actions";
+
+    if (existed) {
+      const restoreBtn = document.createElement("button");
+      restoreBtn.className = "ai-mini-btn";
+      restoreBtn.textContent = "Restore";
+      restoreBtn.onclick = () => {
+        applyCodeToEditor(targetFile, backupCode);
+        header.classList.remove("deleted");
+        label.textContent = `✔ Restored ${targetFile}`;
+      };
+      actions.appendChild(restoreBtn);
+    }
+
+    header.appendChild(label);
+    header.appendChild(actions);
+    card.appendChild(header);
+    bubble.appendChild(card);
+  });
+
+  blocks.forEach((block) => {
+    const targetFile = resolveTargetFileForBlock(block.lang, block.explicitFile);
+    const existedBefore = Object.prototype.hasOwnProperty.call(workspaceFiles, targetFile);
+    const previousCode = existedBefore ? workspaceFiles[targetFile] : null;
+    applyCodeToEditor(targetFile, block.code);
 
     const card = document.createElement("div");
     card.className = "ai-code-card";
@@ -1010,7 +1397,7 @@ function renderAIResponse(bubble, replyText) {
     header.className = "ai-code-header";
 
     const label = document.createElement("span");
-    label.textContent = autoApplied ? `✔ Written to ${targetFile}` : targetFile;
+    label.textContent = existedBefore ? `✔ Updated ${targetFile}` : `✔ Created ${targetFile}`;
 
     const actions = document.createElement("div");
     actions.className = "ai-code-actions";
@@ -1020,15 +1407,20 @@ function renderAIResponse(bubble, replyText) {
     applyBtn.textContent = "Apply";
     applyBtn.onclick = () => {
       applyCodeToEditor(targetFile, block.code);
-      label.textContent = `✔ Written to ${targetFile}`;
+      label.textContent = `✔ Applied to ${targetFile}`;
     };
 
     const undoBtn = document.createElement("button");
     undoBtn.className = "ai-mini-btn";
     undoBtn.textContent = "Undo";
     undoBtn.onclick = () => {
-      applyCodeToEditor(targetFile, previousCode);
-      label.textContent = `Reverted ${targetFile}`;
+      if (existedBefore) {
+        applyCodeToEditor(targetFile, previousCode);
+        label.textContent = `Reverted ${targetFile}`;
+      } else {
+        deleteFileFromWorkspace(targetFile, true);
+        label.textContent = `Removed ${targetFile}`;
+      }
     };
 
     actions.appendChild(applyBtn);
@@ -1061,26 +1453,34 @@ async function handleAISend() {
   const promptText = aiPrompt.value.trim();
   if (!promptText) return;
   aiPrompt.value = "";
+
+  if (editor && activeFile && workspaceFiles[activeFile] !== undefined) {
+    workspaceFiles[activeFile] = editor.getValue();
+  }
+
   addChatBubble(promptText, "user");
+  chatHistory.push({ role: "user", content: promptText });
 
   const thinkingBubble = addChatBubble("Thinking...", "bot");
-  const currentCode = editor ? editor.getValue() : "";
 
   try {
     const res = await fetch(AI_PROXY_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        prompt: `${promptText}\n\n(When writing or editing code, return the complete updated file inside a markdown code block so it can be applied directly to the editor.)`,
-        filename: activeFile,
-        code: currentCode,
+        messages: chatHistory,
+        files: workspaceFiles,
+        activeFile,
       }),
     });
 
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Request failed");
+
+    chatHistory.push({ role: "assistant", content: data.reply });
     renderAIResponse(thinkingBubble, data.reply);
   } catch (err) {
+    chatHistory.pop();
     thinkingBubble.textContent = `Error: ${err.message}`;
   }
   aiMessages.scrollTop = aiMessages.scrollHeight;
@@ -1095,10 +1495,11 @@ aiPrompt.addEventListener("keydown", (e) => {
 });
 
 document.getElementById("clear-chat-btn").onclick = () => {
+  chatHistory = [];
   aiMessages.innerHTML = `
     <div class="ai-welcome">
       <i class="codicon codicon-sparkle ai-hero-icon"></i>
       <h3>Build with Agent</h3>
-      <p>Ask Fluix AI to write code, fix bugs, or explain your current file.</p>
+      <p>Ask Fluix AI to create, edit, or delete files in any programming language.</p>
     </div>`;
 };
